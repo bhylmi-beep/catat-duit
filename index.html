@@ -249,7 +249,9 @@ textarea.inp{min-height:120px;line-height:1.35}  /* 17px: di bawah 16px iPhone n
 .mini{width:40px;height:40px;display:flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
 .mini[disabled]{opacity:.25}
 .mini .ic{width:22px;height:22px}
-.rep{display:grid;grid-template-columns:118px 1fr 52px;align-items:center;gap:8px 10px;font-size:var(--fs-xs);padding:6px 0}
+.rep{display:grid;grid-template-columns:118px 1fr 52px;align-items:center;gap:8px 10px;font-size:var(--fs-xs);padding:6px 0;width:100%;min-height:44px}
+.rep .bar{display:block}
+.why{font-size:var(--fs-sm);margin:12px 0 0;line-height:1.5}
 .rep small{display:block;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
 .rep .bar{height:12px;background:var(--accent);border-radius:1px;min-width:2px}
 .rep .num{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
@@ -359,7 +361,7 @@ textarea.inp{min-height:120px;line-height:1.35}  /* 17px: di bawah 16px iPhone n
 <div id="sheet-root"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="engine.js?v=2026.11.01-3"></script>
+<script src="engine.js?v=2026.11.30-1"></script>
 <script>
 (function () {
   'use strict';
@@ -367,7 +369,7 @@ textarea.inp{min-height:120px;line-height:1.35}  /* 17px: di bawah 16px iPhone n
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (id) => '<svg class="ic" aria-hidden="true"><use href="#' + id + '"/></svg>';
   const KEY = 'mm.v1', KEY_REV = 'mm.v1.rev', KEY_PRE = 'mm.v1.sebelum-pulih', KEY_RUSAK = 'mm.v1.rusak';
-  const VERSI_DIMINTA = '2026.11.01-3';  // harus sama dengan MM.VERSI_KODE (engine.js) dan VERSI di sw.js
+  const VERSI_DIMINTA = '2026.11.30-1';  // harus sama dengan MM.VERSI_KODE (engine.js) dan VERSI di sw.js
   const pintasanKeluar = new URLSearchParams(location.search).get('aksi') === 'keluar';
   const LABEL = { jebol: 'Jebol', ngebut: 'Ngebut', agak: 'Agak ngebut', aman: 'Aman' };
   const PILL = { jebol: 'p-over', ngebut: 'p-no', agak: 'p-wait', aman: 'p-ok' };
@@ -687,16 +689,74 @@ textarea.inp{min-height:120px;line-height:1.35}  /* 17px: di bawah 16px iPhone n
     }
     const entri = Object.entries(r.perKat).sort((a, b) => b[1] - a[1]);
     if (!entri.length) return h + '<p class="empty">Belum ada pengeluaran di siklus ini.</p>';
-    const pc = bagiPersen(entri.map((e) => e[1])), maks = entri[0][1];
-    h += '<div class="lab sec">Keluar per kategori</div>';
-    h += entri.map(([k, v], i) => '<div class="rep"><span>' + esc(kat(k).nama) + '<small>' + MM.rp(v) + '</small></span><div class="bar" style="width:' + ((100 * v) / maks).toFixed(1) + '%' +
-      (r.luarKat.includes(k) ? ';background:var(--border-strong)' : '') + '"></div><span class="num">' + fmtPct(pc[i]) + '</span></div>').join('');
-    h += '<div class="total"><b>Total ' + MM.rp(r.keluar) + ' = 100%</b><br>= dalam budget ' + MM.rp(r.dalamBudget) + ' + di luar budget ' + MM.rp(r.luarBudget) + '</div>';
-    if (lp.off < 0 && r.budgets.length) {
-      const jeb = r.budgets.filter((b) => b.state === 'jebol');
-      h += '<p class="line" style="margin-top:14px">' + r.budgets.length + ' budget di siklus ini, ' + (jeb.length ? jeb.length + ' jebol: ' + jeb.map((b) => esc(kat(b.kat).nama)).join(', ') : 'nggak ada yang jebol') + '.</p>';
+    // evaluasi budget: yang jebol satu-satu (paling banyak lewat di atas), sisanya cukup disebut
+    if (r.budgets.length) {
+      const jeb = r.budgets.filter((b) => b.state === 'jebol').sort((a, b) => (b.T - b.B) - (a.T - a.B) || (a.kat < b.kat ? -1 : 1));
+      const lain = r.budgets.filter((b) => b.state !== 'jebol'), lagi = lp.off === 0 ? ' sejauh ini' : '';
+      h += '<div class="lab sec">Evaluasi budget</div>';
+      h += '<p class="line">' + (jeb.length ? '<b>' + jeb.length + ' dari ' + r.budgets.length + ' budget jebol</b>' + lagi + ', total lewat <b>' + MM.rp(jeb.reduce((s, b) => s + b.T - b.B, 0)) + '</b>. Ketuk buat lihat kenapa.'
+        : 'Nggak ada yang jebol' + lagi + ' dari ' + r.budgets.length + ' budget.') + '</p>';
+      h += jeb.map((b) => '<button class="bud" data-act="lapkat" data-kat="' + b.kat + '" data-mulai="' + c.start + '"><div class="bud-top"><span class="ico">' + ic(kat(b.kat).ikon) + '</span>' +
+        '<div class="nm">' + esc(kat(b.kat).nama) + '<small>' + MM.rp(b.T) + ' / ' + MM.rp(b.B) + ' (' + b.pct + '%) &middot; lewat ' + MM.rp(b.T - b.B) + '</small></div>' + pillBudget(b) + '</div>' +
+        bar(b.T, b.B, null, b.state) + '</button>').join('');
+      if (jeb.length && lain.length) h += '<p class="line" style="margin-top:10px">Nggak jebol: ' + lain.map((b) => esc(kat(b.kat).nama) + (b.state !== 'aman' ? ' (' + LABEL[b.state].toLowerCase() + ')' : '')).join(', ') + '.</p>';
     }
+    const pc = bagiPersen(entri.map((e) => e[1])), maks = entri[0][1];
+    h += '<div class="lab sec">Keluar per kategori</div><p class="line" style="margin:2px 0 4px">Ketuk kategori buat lihat transaksinya.</p>';
+    h += entri.map(([k, v], i) => '<button class="rep" data-act="lapkat" data-kat="' + k + '" data-mulai="' + c.start + '"><span>' + esc(kat(k).nama) + '<small>' + MM.rp(v) + '</small></span><span class="bar" style="width:' + ((100 * v) / maks).toFixed(1) + '%' +
+      (r.luarKat.includes(k) ? ';background:var(--border-strong)' : '') + '"></span><span class="num">' + fmtPct(pc[i]) + '</span></button>').join('');
+    h += '<div class="total"><b>Total ' + MM.rp(r.keluar) + ' = 100%</b><br>= dalam budget ' + MM.rp(r.dalamBudget) + ' + di luar budget ' + MM.rp(r.luarBudget) + '</div>';
     return h;
+  }
+
+  // ---------- RINCIAN KATEGORI (dari Laporan): kenapa jebol + transaksinya, bisa dipindah kategori ----------
+  const lk = { urut: 'baru' };
+  function vLapKat(arg) {
+    const [katId, mulai] = String(arg || '').split('/'), k = db.categories.find((x) => x.id === katId);
+    if (!k || k.jenis !== 'keluar') return head('Kategori', 'laporan') + '<p class="empty">Kategori ini nggak ketemu.</p>';
+    const ci = siklusIni();
+    let c = /^\d{4}-\d{2}-\d{2}$/.test(mulai || '') ? MM.cycleFor(mulai, S()) : ci;
+    if (c.a > ci.a) c = ci;
+    let x = ci, off = 0;  // samain siklus Laporan, biar panah kembali balik ke siklus yang sama (juga sesudah muat ulang)
+    while (x.a > c.a && off > -600) { x = MM.prevCycle(x, S()); off--; }
+    lp.off = off;
+    const r = MM.summarize(db, c, today()), d = MM.rincianKat(db, c, katId), b = r.budgets.find((y) => y.kat === katId);
+    let h = '<header class="head"><button class="back" data-act="kembali" data-ke="laporan" aria-label="Kembali">' + ic('i-left') + '</button>' +
+      '<div style="flex:1;min-width:0"><div class="lab">' + (off === 0 ? 'Siklus berjalan' : 'Siklus') + ' &middot; ' + MM.labelSiklus(c) + '</div><h1 style="font-size:var(--fs-body)">' + esc(k.nama) + '</h1></div></header>';
+    h += '<div class="lab">Keluar di siklus ini</div><div class="big">' + MM.rp(d.T) + (b ? ' <small>/ ' + MM.rp(b.B) + '</small>' : '') + '</div>';
+    if (b) {
+      h += '<div style="margin:16px 0 8px">' + bar(b.T, b.B, off === 0 && !b.sekali ? r.waktuPct : null, b.state, true) + '</div>';
+      const kal = b.state === 'jebol' ? 'lewat batas <b>' + MM.rp(b.T - b.B) + '</b> (' + b.pct + '% dari budget).'
+        : off < 0 && !b.sekali ? 'kepake ' + b.pct + '%, sisa ' + MM.rp(b.B - b.T) + '.' : kalimat(b, r);
+      h += '<p class="why">' + pillBudget(b) + '&ensp;' + kal + '</p>';
+    } else h += '<p class="why"><span class="pill p-mute">Di luar budget</span>&ensp;kategori ini nggak punya budget di siklus ini.</p>';
+    h += '<p class="line" style="margin-top:6px">' + d.n + ' transaksi' + (d.n ? ', rata-rata ' + MM.rp(d.rata) : '') + '.</p>';
+    if (d.jebol) {
+      const j = d.jebol, tb = db.tx.find((y) => y.id === d.terbesar.id), nmT = '<b>' + esc(tb.catatan || k.nama) + ' ' + MM.rp(tb.nominal) + '</b>';
+      h += '<div class="lab sec">Kenapa jebol</div>';
+      h += j.penyebab === 'tipis'
+        ? '<p class="why"><b>Cuma lewat tipis,</b> ' + MM.rp(j.lewat) + ' (nggak sampai 5% budget). Budgetnya udah hampir pas buat kebiasaan lu.</p>'
+        : j.penyebab === 'besar'
+          ? '<p class="why"><b>Gara-gara satu transaksi besar:</b> ' + nmT + ' (' + MM.tglHari(tb.waktu) + '). Tanpa itu kepake ' + MM.rp(j.tanpaTerbesar) + ', masih masuk budget ' + MM.rp(d.B) + '.</p>'
+          : '<p class="why"><b>Dari pengeluaran rutin, bukan satu transaksi.</b> Tanpa yang terbesar (' + nmT + ') pun masih lewat ' + MM.rp(j.tanpaTerbesar - d.B) + '.</p>';
+      h += '<p class="line" style="margin-top:8px">Mulai jebol <b>' + MM.tglHari(j.tgl) + '</b> (hari ke-' + j.hari + ' dari ' + c.N + '). ' +
+        (j.sesudahN ? 'Sesudahnya masih ada ' + j.sesudahN + ' transaksi lagi, ' + MM.rp(j.sesudahT) + '.' : 'Itu transaksi terakhirnya di siklus ini.') + '</p>';
+    }
+    if (d.laluT != null) {
+      h += '<p class="line" style="margin-top:8px">' + ic(d.T > d.laluT ? 'i-trend-up' : 'i-trend-down') + ' Siklus sebelumnya (' + MM.labelSiklus(d.lalu) + '): <b>' + MM.rp(d.laluT) + '</b>' +
+        (off < 0 && d.laluT > 0 ? '. Yang ini <b>' + (d.T >= d.laluT ? '+' : '') + Math.round((100 * (d.T - d.laluT)) / d.laluT) + '%</b>.' : off === 0 ? ' (satu siklus penuh).' : '.') + '</p>';
+    }
+    const bAkt = budgetAktif(katId, ci);
+    h += '<button class="set" data-act="edit-budget" data-kat="' + katId + '" style="margin-top:10px">' + ic('i-gauge') + '<div>' + (bAkt ? 'Ubah budget' : 'Bikin budget') +
+      '<small>Berlaku buat siklus berjalan (' + MM.labelSiklus(ci) + ')</small></div><span class="v">' + (bAkt ? MM.rp(MM.limitFor(bAkt, ci)) : '') + ic('i-right') + '</span></button>';
+    h += '<div class="lab sec">Transaksi (' + d.n + ')</div>';
+    if (!d.n) return h + '<p class="empty">Belum ada di siklus ini.</p>';
+    h += '<div class="chips">' + [['baru', 'Terbaru'], ['besar', 'Terbesar']].map(([v, l]) =>
+      '<button class="chip' + (lk.urut === v ? ' on' : '') + '" data-act="lk-urut" data-v="' + v + '" aria-pressed="' + (lk.urut === v) + '">' + l + '</button>').join('') + '</div>';
+    h += '<p class="line" style="margin:0 0 4px">Ketuk transaksi buat pindahin ke kategori lain.</p>';
+    const list = db.tx.filter((y) => y.kat === katId && y.jenis === 'keluar' && MM.inCycle(y.waktu, c))
+      .sort(lk.urut === 'besar' ? (p, q) => q.nominal - p.nominal || urutTx(p, q) : urutTx);
+    return h + list.map((t) => barisTx(t, { tanggal: true, tanpaIkon: true })).join('');
   }
 
   // ---------- ATUR ----------
@@ -1221,8 +1281,8 @@ textarea.inp{min-height:120px;line-height:1.35}  /* 17px: di bawah 16px iPhone n
   }
 
   // ---------- render & rute ----------
-  const VIEW = { beranda: vBeranda, riwayat: vRiwayat, laporan: vLaporan, atur: vAtur, mulai: vMulai, toleransi: vToleransi, kategori: vKategori, budget: vBudget, detail: vDetail };
-  const TAB = { mulai: 'atur', toleransi: 'atur', kategori: 'atur', budget: 'atur', detail: 'beranda' };
+  const VIEW = { beranda: vBeranda, riwayat: vRiwayat, laporan: vLaporan, atur: vAtur, mulai: vMulai, toleransi: vToleransi, kategori: vKategori, budget: vBudget, detail: vDetail, lapkat: vLapKat };
+  const TAB = { mulai: 'atur', toleransi: 'atur', kategori: 'atur', budget: 'atur', detail: 'beranda', lapkat: 'laporan' };
   function rute() { const h = (location.hash || '').replace(/^#/, '') || 'beranda', i = h.indexOf('/'); return i < 0 ? { name: h, arg: null } : { name: h.slice(0, i), arg: decodeURIComponent(h.slice(i + 1)) }; }
   let hariDigambar = null;
   function render() {
@@ -1279,7 +1339,9 @@ textarea.inp{min-height:120px;line-height:1.35}  /* 17px: di bawah 16px iPhone n
   const AKSI = {
     catat: () => {
       if (tsKlik - tsTutup < 450) return;  // ketukan kedua di Simpan jangan tembus ke tombol + di bawahnya
-      const r = rute(); const b = r.name === 'detail' ? db.budgets.find((x) => x.id === r.arg) : null; bukaCatat(b ? { kat: b.kat } : null);
+      const r = rute(), b = r.name === 'detail' ? db.budgets.find((x) => x.id === r.arg) : null;
+      const kl = r.name === 'lapkat' ? db.categories.find((k) => k.id === String(r.arg).split('/')[0] && k.jenis === 'keluar' && !k.arsip) : null;
+      bukaCatat(b ? { kat: b.kat } : kl ? { kat: kl.id } : null);
     },
     tab: (el, e) => {
       e.preventDefault();
@@ -1291,6 +1353,8 @@ textarea.inp{min-height:120px;line-height:1.35}  /* 17px: di bawah 16px iPhone n
     'catat-hari': (el) => bukaCatat({ tgl: el.dataset.tgl }),
     'edit-tx': (el) => { const t = db.tx.find((x) => x.id === el.dataset.id); if (t) bukaCatat({ tx: t }); },
     detail: (el) => keHalaman('detail/' + el.dataset.id),
+    lapkat: (el) => keHalaman('lapkat/' + el.dataset.kat + '/' + el.dataset.mulai),
+    'lk-urut': (el) => { lk.urut = el.dataset.v; render(); },
     tutup: () => tutupLembar(),
     'f-jenis': (el) => { form.catatan = $('#f-catatan').value; if (form.jenis !== el.dataset.v) { form.jenis = el.dataset.v; form.kat = null; } gambarLembar(); },
     'f-kat': (el) => {

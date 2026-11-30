@@ -409,6 +409,63 @@ async function uji(nama, fn) {
     assert.match(await teks(page, '.total'), /Total Rp1\.851\.000 = 100%[\s\S]*dalam budget Rp1\.786\.000 \+ di luar budget Rp65\.000/i);
     await ctx.close();
   });
+  await uji('laporan: evaluasi budget → ketuk yang jebol → kenapa jebol → pindah kategori langsung kehitung ulang', async () => {
+    const { ctx, page } = await bukaHP('2026-10-29T19:40', dataContoh());
+    await page.goto(BASE + '#laporan');
+    const isi = () => page.locator('#view').innerText();
+    assert.match(await isi(), /EVALUASI BUDGET\s+1 dari 6 budget jebol sejauh ini, total lewat Rp35\.000/i);
+    const jeb = page.locator('.bud[data-act="lapkat"]');
+    assert.equal(await jeb.count(), 1);
+    assert.match(await jeb.innerText(), /Hiburan\s+Rp435\.000 \/ Rp400\.000 \(109%\) · lewat Rp35\.000\s+Jebol/);
+    assert.match(await isi(), /Nggak jebol: Jajan & kopi \(ngebut\), Makan & minum \(agak ngebut\), Transport, Belanja, Tagihan & langganan\./);
+    await jeb.click();
+    await page.waitForFunction(() => location.hash === '#lapkat/hiburan/2026-10-25'); await page.waitForSelector('#view .why');
+    assert.equal(await page.locator('#nav a.on').getAttribute('data-tab'), 'laporan');
+    assert.match(await isi(), /Siklus berjalan · 25 Okt – 24 Nov\s+Hiburan[\s\S]*Rp435\.000 \/ Rp400\.000[\s\S]*Jebol\s+lewat batas Rp35\.000 \(109% dari budget\)\.\s+2 transaksi, rata-rata Rp217\.500\./i);
+    assert.match(await isi(), /KENAPA JEBOL\s+Gara-gara satu transaksi besar: Konser Rp325\.000 \(Min 25 Okt\)\. Tanpa itu kepake Rp110\.000, masih masuk budget Rp400\.000\.\s+Mulai jebol Rab 28 Okt \(hari ke-4 dari 31\)\. Itu transaksi terakhirnya di siklus ini\./);
+    const pertama = () => page.locator('#view .tx').first().innerText();
+    assert.match(await pertama(), /Nonton berdua/);
+    await page.click('[data-act="lk-urut"][data-v="besar"]');
+    assert.match(await pertama(), /Konser/);
+    await page.click('[data-act="lk-urut"][data-v="baru"]');
+    // pindah "Nonton berdua" ke Jajan & kopi: angka & status langsung ikut, transaksinya keluar dari daftar
+    await page.click('#view [data-act="edit-tx"][data-id="t17"]');
+    await page.click('[data-act="f-kat"][data-id="kopi"]');
+    await page.click('#f-save');
+    await page.waitForSelector('#toast:not([hidden])');
+    assert.equal(await page.evaluate(() => location.hash), '#lapkat/hiburan/2026-10-25');
+    assert.equal((await db(page)).tx.find((t) => t.id === 't17').kat, 'kopi');
+    assert.doesNotMatch(await isi(), /KENAPA JEBOL|Nonton berdua/i);
+    assert.match(await isi(), /Rp325\.000 \/ Rp400\.000[\s\S]*Ngebut[\s\S]*TRANSAKSI \(1\)/i);
+    await page.click('#view [data-act="kembali"]');
+    await page.waitForFunction(() => location.hash === '#laporan'); await page.waitForSelector('#view .rep');
+    assert.match(await isi(), /Nggak ada yang jebol sejauh ini dari 6 budget\./);
+    await ctx.close();
+  });
+  await uji('laporan siklus lalu: di luar budget, banding siklus sebelumnya, muat ulang tetap di siklus itu, + langsung kategori itu', async () => {
+    const { ctx, page } = await bukaHP('2026-11-26T09:00', dataContoh());
+    const isi = () => page.locator('#view').innerText();
+    await page.goto(BASE + '#laporan');
+    await page.click('[data-act="lp-prev"]'); await page.waitForSelector('#view .rep');
+    assert.match(await isi(), /1 dari 6 budget jebol, total lewat Rp35\.000/);
+    await page.click('.rep[data-kat="sehat"]');
+    await page.waitForFunction(() => location.hash === '#lapkat/sehat/2026-10-25'); await page.waitForSelector('#view .why');
+    assert.match(await isi(), /Siklus · 25 Okt – 24 Nov\s+Kesehatan[\s\S]*Di luar budget\s+kategori ini nggak punya budget di siklus ini\./i);
+    assert.match(await isi(), /Bikin budget\s+Berlaku buat siklus berjalan \(25 Nov – 24 Des\)/);
+    await page.reload(); await page.waitForSelector('#view .why');
+    assert.match(await isi(), /Siklus · 25 Okt – 24 Nov/i);
+    await page.click('#view [data-act="kembali"]');
+    await page.waitForFunction(() => location.hash === '#laporan'); await page.waitForSelector('#view .rep');
+    assert.match(await isi(), /Siklus lalu\s+25 Okt – 24 Nov/i);
+    await page.click('.rep[data-kat="hiburan"]'); await page.waitForSelector('#view .why');
+    assert.match(await isi(), /lewat batas Rp35\.000 \(109% dari budget\)/);
+    assert.doesNotMatch(await isi(), /Siklus sebelumnya/);   // siklus Sep kosong: nggak ada pembanding
+    await page.goto(BASE + '#lapkat/hiburan/2026-11-25'); await page.waitForFunction(() => /satu siklus/.test(document.querySelector('#view').innerText));
+    assert.match(await isi(), /Siklus sebelumnya \(25 Okt – 24 Nov\): Rp435\.000 \(satu siklus penuh\)\./);
+    await page.click('[data-act="catat"]'); await page.waitForTimeout(300);
+    assert.equal(await page.locator('#f-cats .cat.on').innerText(), 'Hiburan');
+    await ctx.close();
+  });
   await uji('cadangan → ubah data → pulihkan dari file → data balik persis', async () => {
     const { ctx, page } = await bukaHP('2026-10-29T19:40', dataContoh());
     await page.goto(BASE + '#atur');
@@ -884,7 +941,7 @@ async function uji(nama, fn) {
     for (const mode of ['light', 'dark']) {
       const { ctx, page } = await bukaHP('2026-10-29T19:40', dataContoh(), { colorScheme: mode });
       const cek = async (nama) => assert.deepEqual(await kontras(page), [], mode + ' · ' + nama);
-      for (const v of ['beranda', 'riwayat', 'laporan', 'atur', 'mulai', 'toleransi', 'kategori', 'budget', 'detail/b-makan']) { await page.goto(BASE + '#' + v); await page.waitForSelector('#view > *'); await cek(v); }
+      for (const v of ['beranda', 'riwayat', 'laporan', 'atur', 'mulai', 'toleransi', 'kategori', 'budget', 'detail/b-makan', 'lapkat/hiburan/2026-10-25', 'lapkat/sehat/2026-10-25']) { await page.goto(BASE + '#' + v); await page.waitForSelector('#view > *'); await cek(v); }
       await page.goto(BASE + '#atur'); await page.click('[data-act="tema"][data-v="' + (mode === 'dark' ? 'gelap' : 'terang') + '"]'); await cek('atur, tampilan dipilih');
       await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mm.v1')); d.settings.lastBackup = '2026-10-10T10:00'; localStorage.setItem('mm.v1', JSON.stringify(d)); });
       await page.goto(BASE + '#beranda'); await page.reload(); await page.waitForSelector('.hero'); await cek('beranda + spanduk cadangan');
@@ -927,7 +984,7 @@ async function uji(nama, fn) {
       assert.deepEqual(r.kecil, [], nama + ': teks < 14px');
       assert.deepEqual(r.mini, [], nama + ': tombol terlalu kecil');
     };
-    for (const v of ['beranda', 'riwayat', 'laporan', 'atur', 'mulai', 'toleransi', 'kategori', 'budget', 'detail/b-makan']) { await page.goto(BASE + '#' + v); await page.waitForSelector('#view > *'); await cek(v); }
+    for (const v of ['beranda', 'riwayat', 'laporan', 'atur', 'mulai', 'toleransi', 'kategori', 'budget', 'detail/b-makan', 'lapkat/hiburan/2026-10-25', 'lapkat/sehat/2026-10-25']) { await page.goto(BASE + '#' + v); await page.waitForSelector('#view > *'); await cek(v); }
     await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mm.v1')); d.settings.lastBackup = '2026-10-10T10:00'; localStorage.setItem('mm.v1', JSON.stringify(d)); });
     await page.goto(BASE + '#beranda'); await page.reload(); await page.waitForSelector('.hero');
     assert.match(await page.locator('#view').innerText(), /belum nyimpen cadangan/i);

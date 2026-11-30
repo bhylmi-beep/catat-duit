@@ -8,7 +8,7 @@ Data cuma di localStorage HP pemakainya. Bahasa UI & komentar kode: Indonesia sa
 - **Tiap ubah `index.html` / `engine.js` / `sw.js` → naikin versi di 3 tempat sekaligus**, dengan nilai yang sama:
   `VERSI_KODE` di `engine.js`, `VERSI_DIMINTA` + `engine.js?v=` di `index.html`, `VERSI` di `sw.js`.
   Format `YYYY.MM.DD-n`. Lupa = HP tetap nyajiin versi lama (service worker cache-first) atau app nolak jalan.
-- **Jalanin tes sebelum bilang selesai:** `npm test` (mesin 48 + alur 44). Tambah tes buat tiap perilaku baru.
+- **Jalanin tes sebelum bilang selesai:** `npm test` (mesin 52 + alur 53). Tambah tes buat tiap perilaku baru.
 - **Logika status budget jangan diubah diam-diam.** Urutan cek (bilangan bulat, persis satu cabang kena):
   terpakai > batas → Jebol · budget "dibayar sekali" → Aman · lebih cepat dari waktu > toleransi → Ngebut ·
   lebih cepat 0 s/d toleransi → Agak ngebut · selain itu → Aman. Persen waktu = hari ke- ÷ jumlah hari siklus (hari ini dihitung penuh).

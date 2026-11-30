@@ -157,6 +157,41 @@
       luarKat: Object.keys(perKat).filter((k) => !katBudget.has(k)), jumlahTx: tx.length,
     };
   }
+  /**
+   * Rincian satu kategori pengeluaran di siklus c, buat evaluasi di Laporan.
+   * Kalau jebol, penyebabnya jatuh ke TEPAT SATU dari tiga cabang (dicek berurutan):
+   *   'tipis' : lewatnya ≤ 5% batas                                 → budgetnya hampir pas
+   *   'besar' : tanpa transaksi terbesarnya, sisanya masih ≤ batas  → jebol gara-gara satu transaksi
+   *   'rutin' : selain itu (tanpa yang terbesar pun masih lewat)    → jebol dari pengeluaran sehari-hari
+   * "Mulai jebol" = transaksi (urut waktu) yang bikin jumlahnya pertama kali lewat batas.
+   */
+  function rincianKat(state, c, katId) {
+    const tx = state.tx.filter((t) => t.kat === katId && t.jenis === 'keluar' && inCycle(t.waktu, c))
+      .sort((a, b) => (a.waktu < b.waktu ? -1 : a.waktu > b.waktu ? 1 : (a.dibuat || 0) - (b.dibuat || 0)));
+    const T = tx.reduce((s, t) => s + t.nominal, 0);
+    const rec = state.budgets.find((b) => b.kat === katId);
+    const B = rec ? limitFor(rec, c) : null;
+    let terbesar = null;
+    for (const t of tx) if (!terbesar || t.nominal > terbesar.nominal) terbesar = t;
+    let jebol = null;
+    if (B != null && T > B) {
+      let cum = 0, i = 0;
+      while (cum <= B) cum += tx[i++].nominal;
+      const t = tx[i - 1], tgl = t.waktu.slice(0, 10);
+      jebol = {
+        id: t.id, tgl, hari: numOf(tgl) - c.a + 1, lewat: T - B,
+        sesudahN: tx.length - i, sesudahT: T - cum,
+        penyebab: (T - B) * 20 <= B ? 'tipis' : T - terbesar.nominal <= B ? 'besar' : 'rutin', tanpaTerbesar: T - terbesar.nominal,
+      };
+    }
+    const p = prevCycle(c, state.settings.startDay);
+    const adaLalu = state.tx.some((t) => inCycle(t.waktu, p));
+    const laluT = adaLalu ? state.tx.reduce((s, t) => (t.kat === katId && t.jenis === 'keluar' && inCycle(t.waktu, p) ? s + t.nominal : s), 0) : null;
+    return {
+      T, n: tx.length, B, sekali: !!(rec && rec.sekali), rata: tx.length ? Math.round(T / tx.length) : 0,
+      terbesar: terbesar ? { id: terbesar.id, nominal: terbesar.nominal } : null, jebol, lalu: p, laluT,
+    };
+  }
   /** total keluar di siklus c sampai hari ke-d (buat banding siklus lalu "di hari yang sama") */
   function keluarSampaiHari(state, c, d) {
     const batas = strOf(c.a + d);  // eksklusif
@@ -179,7 +214,7 @@
 
   // ---------- data ----------
   const VERSI = 1;               // versi bentuk data (cadangan)
-  const VERSI_KODE = '2026.11.01-3';  // wajib sama dengan yang diminta index.html, biar nggak kecampur versi pas update
+  const VERSI_KODE = '2026.11.30-1';  // wajib sama dengan yang diminta index.html, biar nggak kecampur versi pas update
   /** 'YYYY-MM-DD' yang tanggalnya beneran ada di kalender (nolak 2026-10-32, 2027-02-29) */
   function tanggalAsli(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
@@ -247,7 +282,7 @@
 
   return {
     VERSI_KODE, pad, dim, dayNum, fromDayNum, ymd, parseYmd, numOf, strOf, addDays, cycleFor, prevCycle, nextCycle, dayIndex, inCycle,
-    stamp, localDate, budgetState, jatahPerHari, balikHijau, persen, limitFor, summarize, keluarSampaiHari,
+    stamp, localDate, budgetState, jatahPerHari, balikHijau, persen, limitFor, summarize, rincianKat, keluarSampaiHari,
     rp, tglPendek, tglHari, tglPanjang, jam, labelSiklus, validasi, csv, VERSI, URUTAN, HARI, BULAN,
   };
 });

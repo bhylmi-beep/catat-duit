@@ -260,6 +260,46 @@ uji('validasi cadangan: budget dobel/pemasukan, jenis beda kategori, tanggal mus
   assert.throws(coba(e), /Riwayat batas/);
   assert.ok(MM.validasi({ app: 'catat-duit', data: salin() }), 'yang sehat tetap lolos');
 });
+// ---------- rincian kategori (evaluasi budget di Laporan) ----------
+uji('rincian kategori: Hiburan jebol gara-gara satu transaksi besar (Konser 325rb)', () => {
+  const s = dataContoh(), c = MM.cycleFor('2026-10-29', 25), d = MM.rincianKat(s, c, 'hiburan');
+  assert.deepEqual([d.T, d.n, d.B, d.rata, d.terbesar], [435000, 2, 400000, 217500, { id: 't3', nominal: 325000 }]);
+  assert.deepEqual(d.jebol, { id: 't17', tgl: '2026-10-28', hari: 4, lewat: 35000, sesudahN: 0, sesudahT: 0, penyebab: 'besar', tanpaTerbesar: 110000 });
+});
+uji('rincian kategori: jebol dari pengeluaran rutin + mulai jebol di transaksi yang bener', () => {
+  const s = dataContoh(); s.budgets.find((b) => b.kat === 'kopi').riwayat[0].batas = 100000;
+  const d = MM.rincianKat(s, MM.cycleFor('2026-10-29', 25), 'kopi');
+  assert.deepEqual(d.jebol, { id: 't7', tgl: '2026-10-26', hari: 2, lewat: 110000, sesudahN: 3, sesudahT: 87000, penyebab: 'rutin', tanpaTerbesar: 112000 });
+  s.budgets.find((b) => b.kat === 'kopi').riwayat[0].batas = 123000;  // pas sama batas belum jebol: yang bikin lewat = transaksi berikutnya
+  assert.equal(MM.rincianKat(s, MM.cycleFor('2026-10-29', 25), 'kopi').jebol.id, 't9');
+});
+uji('rincian kategori: penyebab selalu tepat satu dari 3 cabang (tipis/besar/rutin) + angkanya nyambung, semua batas 1rb..220rb', () => {
+  const s = dataContoh(), c = MM.cycleFor('2026-10-29', 25), rec = s.budgets.find((b) => b.kat === 'kopi');
+  const urut = s.tx.filter((t) => t.kat === 'kopi'), kena = new Set();
+  for (let B = 1000; B <= 220000; B += 1000) {
+    rec.riwayat[0].batas = B;
+    const d = MM.rincianKat(s, c, 'kopi');
+    assert.equal(!!d.jebol, d.T > B, 'jebol ⟺ T > B di ' + B);
+    if (!d.jebol) continue;
+    assert.equal(d.jebol.penyebab, (d.T - B) * 20 <= B ? 'tipis' : d.T - 98000 <= B ? 'besar' : 'rutin', 'cabang di ' + B);
+    kena.add(d.jebol.penyebab);
+    const i = urut.findIndex((t) => t.id === d.jebol.id), sebelum = urut.slice(0, i).reduce((x, t) => x + t.nominal, 0);
+    assert.ok(sebelum <= B && sebelum + urut[i].nominal > B, 'mulai jebol di ' + B);
+    assert.equal(sebelum + urut[i].nominal + d.jebol.sesudahT, d.T);
+    assert.equal(d.jebol.sesudahN, urut.length - i - 1);
+  }
+  assert.deepEqual([...kena].sort(), ['besar', 'rutin', 'tipis'], 'ketiga cabang kepakai');
+  rec.riwayat[0].batas = 205000;
+  assert.equal(MM.rincianKat(s, c, 'kopi').jebol.penyebab, 'tipis');  // lewat 5rb dari 205rb
+});
+uji('rincian kategori: di luar budget nggak punya status jebol; siklus sebelumnya null kalau kosong, 0 kalau ada data lain', () => {
+  const s = dataContoh(), c = MM.cycleFor('2026-10-29', 25);
+  const d = MM.rincianKat(s, c, 'sehat');
+  assert.deepEqual([d.T, d.n, d.B, d.jebol, d.laluT, d.lalu.start], [65000, 1, null, null, null, '2026-09-25']);
+  s.tx.push({ id: 'tl', jenis: 'keluar', nominal: 50000, kat: 'hiburan', catatan: '', waktu: '2026-10-20T10:00', dibuat: 99, dompet: 'utama' });
+  assert.equal(MM.rincianKat(s, c, 'hiburan').laluT, 50000);
+  assert.equal(MM.rincianKat(s, c, 'sehat').laluT, 0);
+});
 uji('versi kode ada (dicek index.html biar nggak kecampur versi pas update)', () => {
   assert.match(MM.VERSI_KODE, /^\d{4}\.\d{2}\.\d{2}-\d+$/);
 });

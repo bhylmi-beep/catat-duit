@@ -4,12 +4,12 @@ Catat pengeluaran satu tangan. Batang budgetnya ikut jalan sama tanggal, jadi ka
 ketahuan dari minggu pertama. Rencana lengkap + alasan tiap keputusan ada di dokumen rencana (`RENCANA-App-Money-Manager.html`, di luar repo ini).
 Aturan buat agen AI yang ngerjain repo ini: `AGENTS.md`.
 
-## Status (1 November 2026)
+## Status (30 November 2026)
 
 | Langkah | Isi | Status |
 |---|---|---|
-| 1 | Mesin hitung + tes otomatis | **jadi** — 48 tes lulus, sama hasilnya di 4 zona waktu |
-| 2 | Layar inti di lebar HP | **jadi** — 51 tes alur lulus (360–412 px) |
+| 1 | Mesin hitung + tes otomatis | **jadi** — 52 tes lulus, sama hasilnya di 4 zona waktu |
+| 2 | Layar inti di lebar HP | **jadi** — 53 tes alur lulus (360–412 px) |
 | — | Kategori spesifik buat budget (permintaan Bay 30 Okt) | **jadi** — 15 saran tinggal centang + tulis sendiri, di langkah awal & layar Budget |
 | — | Review independen 3 sudut (hitungan, HP/UX, keamanan data) | **beres** — 21 temuan, semua dibetulin + dikasih tes |
 | 3 | Jadi app di HP lu (hosting https + pasang ke layar utama) | **online** di `https://bhylmi-beep.github.io/catat-duit/`; pemasangan dan cek di HP Bay belum diverifikasi |
@@ -17,6 +17,20 @@ Aturan buat agen AI yang ngerjain repo ini: `AGENTS.md`.
 | 5 | Fase 2: favorit, transaksi rutin, pengingat kalender | belum |
 
 Laporan per siklus yang di rencana masuk Fase 2 **udah ikut dibikin** versi dasarnya.
+
+## Evaluasi budget di Laporan (30 Nov, versi 2026.11.30-1)
+
+Permintaan Bay: tiap laporan siklus nunjukin kategori mana yang jebol, bisa diketuk buat lihat kenapa, dan transaksinya bisa
+dipindah ke kategori lain, buat evaluasi budget siklus depan.
+
+- **Laporan → Evaluasi budget**: "X dari Y budget jebol, total lewat Rp…". Yang jebol muncul satu-satu, urut paling banyak lewat;
+  sisanya disebut satu baris ("Nggak jebol: …"). Baris di "Keluar per kategori" juga bisa diketuk.
+- **Rincian kategori** (`#lapkat/<id kategori>/<tanggal mulai siklus>`): terpakai vs batas, rata-rata per transaksi, lalu **Kenapa jebol**
+  yang jatuh ke tepat satu dari tiga penyebab (dicek berurutan, `MM.rincianKat` di `engine.js`):
+  *tipis* (lewat ≤ 5% batas) · *satu transaksi besar* (tanpa transaksi terbesarnya masih ≤ batas) · *rutin* (selain itu).
+  Plus tanggal mulai jebol + sisa transaksi sesudahnya, pembanding siklus sebelumnya, tombol Ubah/Bikin budget (berlaku buat siklus berjalan).
+- **Daftar transaksi** urut Terbaru / Terbesar; ketuk satu → lembar ubah biasa → ganti kategori → angka langsung dihitung ulang (bisa Urungkan).
+  Logika status budget nggak diubah.
 
 ## Alurnya
 
